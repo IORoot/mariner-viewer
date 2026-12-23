@@ -1,0 +1,53 @@
+# Mariner Viewer
+
+A single script that shows a [Mariner](https://github.com/IORoot/mariner.js) diagram file on a web page, read-only. Visitors can pan, orbit, roll, zoom, select and collapse; the only way to change the diagram is to change the file.
+
+## Build
+
+Needs Node 22.18 or later.
+
+```sh
+npm install
+npm run build
+```
+
+This writes `dist/mariner-viewer.js`, the only file a site needs, and prints its size.
+
+## Use
+
+```html
+<script src="mariner-viewer.js"></script>
+
+<mariner-viewer src="network.mariner"></mariner-viewer>
+```
+
+The script can go in the head or at the end of the body. Use as many viewers on a page as you like.
+
+| Attribute | Meaning |
+|---|---|
+| `src` | Required. The URL of the diagram file; a relative one starts at the page. Change it to load another file. |
+
+A viewer is full width and 400px high. Size it with ordinary CSS:
+
+```css
+mariner-viewer { width: 600px; height: 70vh; }
+```
+
+## Web server
+
+- **The page must come from a web server.** Browsers don't let a page opened from disk (`file://`) read files.
+- **A `src` on another origin needs that server to allow it** with CORS (an `Access-Control-Allow-Origin` header).
+- **The diagram file is trusted.** It can load icons from URLs, so only point `src` at files you control.
+
+## Example and check
+
+```sh
+npm start       # serves example/ at http://127.0.0.1:8137 (build first; PORT changes the port)
+npm run check   # builds, then loads the examples in headless Chrome
+```
+
+The check looks for Chrome in the Playwright cache and the usual places; set `CHROME` to use another. It does not judge whether a diagram looks right, and runs no other browser.
+
+## Licences
+
+The script embeds the [Departure Mono](src/font/LICENSE-DepartureMono.txt) font (SIL OFL 1.1).
