@@ -582,33 +582,28 @@ return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
     add("full", { src: "network.mariner" });
     window.fullscreenButton = (id) => [...viewer(id).shadowRoot.querySelectorAll("button")]
       .find((button) => /fullscreen/i.test(button.textContent) || /fullscreen/i.test(button.getAttribute("aria-label") ?? ""));
-    window.hinted = (id) => [...viewer(id).shadowRoot.querySelectorAll("*")]
-      .some((element) => /click .*to activate/i.test(element.textContent) && element.checkVisibility());
   `);
   await expect("a viewer to fullscreen draws", "draws('full', 'Postgres')");
   await expect("there is a fullscreen button", "fullscreenButton('full')?.checkVisibility()");
-  const fullscreenAt = await evaluate(`(() => {
+  const fullscreenCentre = () => evaluate(`(() => {
     const button = fullscreenButton('full');
     if (!button) return { x: 0, y: 0 };
     const box = button.getBoundingClientRect();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   })()`);
-  const press = async (at) => {
-    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-    await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
-  };
-  await press(fullscreenAt);
+  await click(await fullscreenCentre());
   await expect("the fullscreen button enters fullscreen", "document.fullscreenElement === viewer('full')");
   check("where the diagram is already active", !(await evaluate("hinted('full')")));
-  const leaveAt = await evaluate(`(() => {
-    const button = fullscreenButton('full');
-    if (!button) return { x: 0, y: 0 };
-    const box = button.getBoundingClientRect();
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  })()`);
-  await press(leaveAt);
+  await click(await fullscreenCentre());
   await expect("and leaves fullscreen", "document.fullscreenElement !== viewer('full')");
+
+  await click(await fullscreenCentre());
+  await expect("the fullscreen button enters fullscreen again", "document.fullscreenElement === viewer('full')");
+  await escape();
+  await expect(
+    "leaving fullscreen with Escape deactivates the diagram",
+    "document.fullscreenElement !== viewer('full') && hinted('full')",
+  );
 
   await evaluate(`
     window.requestFullscreen = Element.prototype.requestFullscreen;
