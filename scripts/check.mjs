@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { rendererNames } from "mariner-js";
 import { serve } from "./serve.mjs";
 
 const findChrome = () => {
@@ -144,7 +145,8 @@ try {
   );
   await expect("there is no properties panel after a click on a diagram", `(() => {
     canvas('network').click();
-return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textarea, aside, dialog")]
+return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
+      ![...viewer("network").shadowRoot.querySelectorAll("input, textarea, aside, dialog")]
       .some((element) => element.checkVisibility());
   })()`);
 
@@ -167,6 +169,19 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
   await evaluate("viewer('office').style.width = '450px'; viewer('office').style.height = '350px'");
   await expect("a resized viewer is redrawn to fit", "size(canvas('office')) === '450,350'");
   await expect("the header's label settings are honoured", "labelSize('office', 'Gateway') === '14px'");
+  await evaluate(`window.rendererNames = ${JSON.stringify(rendererNames())}`);
+  await expect(
+    "the dropdown lists every renderer",
+    `[...viewer('network').shadowRoot.querySelector('select')?.options ?? []].map((option) => option.value).join() === rendererNames.join()`,
+  );
+  await expect(
+    "and starts at the renderer the diagram is drawn with",
+    "viewer('network').shadowRoot.querySelector('select')?.value === 'standard'",
+  );
+  await expect(
+    "a diagram whose header names a renderer starts there",
+    "viewer('office').shadowRoot.querySelector('select')?.value === 'gameboy'",
+  );
 
   await evaluate(`
     window.gone = canvas("added");
@@ -536,6 +551,74 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
     await expect("and the viewer recovers", `draws('late', 'Saved') && !${alert("late")}`);
     await evaluate("viewer('late').remove()");
   }
+
+  // Renderer choice. Until the visitor chooses, the header decides; after that the choice is kept.
+  const drawn = (renderer, name) =>
+    `${renderer ? `%%{ renderer: ${renderer} }%%\n` : ""}${good(name)}`;
+  const chosen = (id) => `viewer('${id}').shadowRoot.querySelector('select')?.value`;
+  watched.body = drawn("", "Plain");
+  await evaluate("add('look', { src: 'watched.mariner', watch: '0.2' })");
+  await expect("a watched viewer for renderer choice draws", "draws('look', 'Plain')");
+  await expect("and its dropdown starts at the default renderer", `${chosen("look")} === 'standard'`);
+  watched.body = drawn("gameboy", "Plain");
+  await expect("until the visitor chooses, the header decides", `${chosen("look")} === 'gameboy'`);
+  await evaluate(`
+    const select = viewer('look').shadowRoot.querySelector('select');
+    select.value = 'iso-lowpoly';
+    select.dispatchEvent(new Event('change'));
+  `);
+  await expect("a visitor can choose another renderer", `${chosen("look")} === 'iso-lowpoly'`);
+  watched.body = drawn("gameboy", "Renamed");
+  await expect("a re-read of the file is shown", "draws('look', 'Renamed')");
+  check("and the visitor's renderer choice survives it", (await evaluate(chosen("look"))) === "iso-lowpoly");
+  watched.body = drawn("sketch", "Renamed");
+  await sleep(600);
+  check("even when the header names a different renderer", (await evaluate(chosen("look"))) === "iso-lowpoly");
+  await evaluate("viewer('look').remove()");
+
+  // Fullscreen. The diagram is already active there; a browser that cannot fullscreen an element gets no button.
+  await evaluate(`
+    document.body.replaceChildren();
+    add("full", { src: "network.mariner" });
+    window.fullscreenButton = (id) => [...viewer(id).shadowRoot.querySelectorAll("button")]
+      .find((button) => /fullscreen/i.test(button.textContent) || /fullscreen/i.test(button.getAttribute("aria-label") ?? ""));
+    window.hinted = (id) => [...viewer(id).shadowRoot.querySelectorAll("*")]
+      .some((element) => /click .*to activate/i.test(element.textContent) && element.checkVisibility());
+  `);
+  await expect("a viewer to fullscreen draws", "draws('full', 'Postgres')");
+  await expect("there is a fullscreen button", "fullscreenButton('full')?.checkVisibility()");
+  const fullscreenAt = await evaluate(`(() => {
+    const button = fullscreenButton('full');
+    if (!button) return { x: 0, y: 0 };
+    const box = button.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  })()`);
+  const press = async (at) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
+  };
+  await press(fullscreenAt);
+  await expect("the fullscreen button enters fullscreen", "document.fullscreenElement === viewer('full')");
+  check("where the diagram is already active", !(await evaluate("hinted('full')")));
+  const leaveAt = await evaluate(`(() => {
+    const button = fullscreenButton('full');
+    if (!button) return { x: 0, y: 0 };
+    const box = button.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  })()`);
+  await press(leaveAt);
+  await expect("and leaves fullscreen", "document.fullscreenElement !== viewer('full')");
+
+  await evaluate(`
+    window.requestFullscreen = Element.prototype.requestFullscreen;
+    delete Element.prototype.requestFullscreen;
+    document.body.replaceChildren();
+    add("plain", { src: "network.mariner" });
+  `);
+  await expect("a viewer on a browser without element fullscreen draws", "draws('plain', 'Postgres')");
+  check("and has no fullscreen button", !(await evaluate("fullscreenButton('plain')")));
+  await evaluate("Element.prototype.requestFullscreen = window.requestFullscreen");
 
 } finally {
   chrome.kill();

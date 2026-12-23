@@ -1,5 +1,8 @@
 /** `<mariner-viewer src="…">`: draws the Source in a file, read-only. */
-import { parse, render } from "mariner-js";
+import { parse, render, rendererNames } from "mariner-js";
+
+/** What draws a Source whose header names no renderer. */
+const DEFAULT_RENDERER = "standard";
 
 /** The text of the file at `src`, resolved against the page. */
 const read = async (src, signal) => {
@@ -12,6 +15,7 @@ const read = async (src, signal) => {
 const STYLE = `
 :host { display: block; position: relative; width: 100%; height: 400px }
 :host([hidden]) { display: none }
+:host(:fullscreen) { width: 100%; height: 100% }
 .box { position: absolute; inset: 0; isolation: isolate }
 /* Lies over an inactive diagram, so that wheel and swipe find nothing that would keep them from the page. */
 .shield { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center;
@@ -25,7 +29,13 @@ const STYLE = `
 .failure { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 50%; overflow: auto; box-sizing: border-box; padding: 16px; font: 13px/18px monospace;
   color: #fff1e8; background: #1d2b53; overflow-wrap: anywhere }
 .failure.alone { top: 0; max-height: none }
+select { position: absolute; z-index: 2; top: 8px; left: 8px; font: 12px monospace }
+.fullscreen { position: absolute; z-index: 2; top: 8px; right: 100px; font: 12px monospace; cursor: pointer }
 `;
+
+/** Whether this browser can fullscreen an element. */
+const canFullscreen = () =>
+  document.fullscreenEnabled && typeof Element.prototype.requestFullscreen === "function";
 
 const makeShield = (activate) => {
   const shield = document.createElement("button");
@@ -48,6 +58,8 @@ class MarinerViewer extends HTMLElement {
   /** The text of the diagram on screen, and the Map parsed from it once that is needed. */
   #source;
   #map;
+  /** The renderer the visitor chose; until then the Source's header decides. */
+  #chosen;
   /** The next read of a watched file, and whether one is under way. */
   #timer;
   #reading = false;
@@ -68,6 +80,7 @@ class MarinerViewer extends HTMLElement {
     // a swipe that scrolls ends in "pointercancel", so it doesn't count.
     document.addEventListener("pointerup", (event) => event.composedPath().includes(this) || this.#deactivate(), options);
     document.addEventListener("keydown", (event) => event.key === "Escape" && this.#deactivate(), options);
+    document.addEventListener("fullscreenchange", () => this.#fullscreenChanged(), options);
     this.#show();
   }
 
@@ -88,13 +101,21 @@ class MarinerViewer extends HTMLElement {
   }
 
   #deactivate() {
+    // In fullscreen the diagram stays active, so the visitor needs no extra click.
+    if (document.fullscreenElement === this) return;
     this.#shield.hidden = false;
+  }
+
+  #fullscreenChanged() {
+    if (document.fullscreenElement === this) this.#shield.hidden = true;
+    const button = this.#root.querySelector(".fullscreen");
+    if (button) button.textContent = document.fullscreenElement === this ? "Exit fullscreen" : "Fullscreen";
   }
 
   /** Starts afresh with the file at `src`. What is shown stays until that has been read. */
   #show() {
     this.#stop();
-    this.#text = this.#rejection = this.#source = this.#map = undefined;
+    this.#text = this.#rejection = this.#source = this.#map = this.#chosen = undefined;
     if (!this.getAttribute("src")) return void this.#empty();
     this.#read();
   }
@@ -148,7 +169,8 @@ class MarinerViewer extends HTMLElement {
       // Starting from the Map on screen keeps each Node where it was.
       const map = await parse(text, { previous: this.#map });
       if (load !== this.#load) return;
-      this.#view.setMap(map);
+      if (this.#chosen) this.#view.setMap(map, { renderer: this.#chosen });
+      else this.#view.setMap(map);
       this.#map = map;
     } else {
       const box = this.#empty();
@@ -157,8 +179,46 @@ class MarinerViewer extends HTMLElement {
       this.#view = view;
       // The library has put its error in the box instead: leave that free to be scrolled and copied.
       if (!view) this.#shield.remove();
+      else this.#map = await parse(text);
     }
     this.#source = text;
+    this.#controls();
+  }
+
+  /** The renderer dropdown and, where the browser can, a fullscreen button. */
+  #controls() {
+    if (!this.#view) return;
+    let select = this.#root.querySelector("select");
+    if (!select) {
+      select = document.createElement("select");
+      select.setAttribute("aria-label", "Renderer");
+      for (const name of rendererNames()) {
+        const option = document.createElement("option");
+        option.value = option.textContent = name;
+        select.append(option);
+      }
+      select.addEventListener("change", () => {
+        this.#chosen = select.value;
+        this.#view.setMap(this.#map, { renderer: this.#chosen });
+      });
+      this.#root.append(select);
+    }
+    select.value = this.#chosen ?? this.#map?.header?.renderer ?? DEFAULT_RENDERER;
+    if (canFullscreen() && !this.#root.querySelector(".fullscreen")) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "fullscreen";
+      button.textContent = document.fullscreenElement === this ? "Exit fullscreen" : "Fullscreen";
+      button.addEventListener("click", async () => {
+        if (document.fullscreenElement === this) await document.exitFullscreen();
+        else {
+          await this.requestFullscreen();
+          this.#shield.hidden = true;
+        }
+        this.#fullscreenChanged();
+      });
+      this.#root.append(button);
+    }
   }
 
   /** Shows what is wrong, over the last good diagram if there is one. With no message, nothing is. */
