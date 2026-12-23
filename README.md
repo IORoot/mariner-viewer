@@ -26,12 +26,25 @@ The script can go in the head or at the end of the body. Use as many viewers on 
 | Attribute | Meaning |
 |---|---|
 | `src` | Required. The URL of the diagram file; a relative one starts at the page. Change it to load another file. |
+| `watch` | Optional. Read the file again every this many seconds. Without it the file is read once. |
 
 A viewer is full width and 400px high. Size it with ordinary CSS:
 
 ```css
 mariner-viewer { width: 600px; height: 70vh; }
 ```
+
+## Watching the file
+
+```html
+<mariner-viewer src="network.mariner" watch="5"></mariner-viewer>
+```
+
+An open page then shows changes to the file without a reload. The next read starts 5 seconds after the last one has finished.
+
+- Each read asks the server for the current file. If the text hasn't changed, nothing is redrawn.
+- A change keeps the visitor's camera, collapsed Platforms and selection. A camera that is new or changed in the file's header applies.
+- If the file is saved with a mistake, or can't be read, the last good diagram stays up with the error over it. It clears once the file is fixed.
 
 ## Web server
 

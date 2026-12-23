@@ -8,11 +8,16 @@ const example = fileURLToPath(new URL("../example", import.meta.url));
 const built = fileURLToPath(new URL("../dist/mariner-viewer.js", import.meta.url));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mariner": "text/plain" };
 
-export const serve = async (port) => {
+/**
+ * `files` maps a path to what answers it in place of the example folder, so that
+ * the check can change a file without writing one: see check.mjs.
+ */
+export const serve = async (port, files = new Map()) => {
   const server = createServer(async (request, response) => {
     let file;
     try {
       const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
+      if (files.has(path)) return void files.get(path)(response);
       file = path === "/mariner-viewer.js" ? built : join(example, path === "/" ? "index.html" : path);
       const body = await readFile(file);
       response.writeHead(200, { "Content-Type": `${TYPES[extname(file)] ?? "application/octet-stream"}; charset=utf-8` });
