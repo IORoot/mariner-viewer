@@ -29,7 +29,18 @@ const findChrome = () => {
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const server = await serve(0);
+/** A diagram file the check can change. It invites caching, as a real server might. */
+const watched = { body: "", status: 200, delay: 0, reads: 0, open: 0, mostOpen: 0 };
+const answer = (response) => {
+  watched.reads++;
+  watched.mostOpen = Math.max(watched.mostOpen, ++watched.open);
+  setTimeout(() => {
+    watched.open--;
+    response.writeHead(watched.status, { "Content-Type": "text/plain", "Cache-Control": "max-age=3600" });
+    response.end(watched.body);
+  }, watched.delay);
+};
+const server = await serve(0, new Map([["/watched.mariner", answer]]));
 const profile = mkdtempSync(join(tmpdir(), "mariner-viewer-check-"));
 const chrome = spawn(
   findChrome(),
@@ -213,9 +224,10 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
     })()`);
   };
   const mouse = (type, at, more) => send("Input.dispatchMouseEvent", { type, ...at, ...more });
-  const click = async (at) => {
-    await mouse("mousePressed", at, { button: "left", clickCount: 1 });
-    await mouse("mouseReleased", at, { button: "left", clickCount: 1 });
+  const click = async (at, clickCount = 1) => {
+    await mouse("mouseMoved", at);
+    await mouse("mousePressed", at, { button: "left", clickCount });
+    await mouse("mouseReleased", at, { button: "left", clickCount });
   };
   const wheel = (at) => mouse("mouseWheel", at, { deltaX: 0, deltaY: 120 });
   const escape = async () => {
@@ -307,6 +319,224 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
   await expect("other viewers keep working", "draws('network', 'Postgres') && !viewer('network').shadowRoot.querySelector('[role=alert]')");
   await evaluate("viewer('missing').setAttribute('src', 'network.mariner')");
   await expect("a viewer that failed loads a new src", `draws('missing', 'Postgres') && !${alert("missing")}`);
+
+  // Watching. Every read is of a file the check holds, changed under the viewer's feet.
+  const source = (database, extra = "") =>
+    `region eu "EU West" {\n  server web "Web"\n  database db "${database}"\n}\nweb --> db${extra}\n`;
+  watched.body = source("Postgres");
+  await evaluate(`
+    document.body.replaceChildren();
+    window.add = (id, attributes) => {
+      const element = document.createElement("mariner-viewer");
+      element.id = id;
+      for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+      document.body.append(element);
+    };
+    add("watched", { src: "watched.mariner", watch: "0.2" });
+  `);
+  await expect("a watched viewer draws its file", "draws('watched', 'Postgres')");
+  await evaluate("window.first = canvas('watched'); window.notReloaded = true");
+  watched.body = source("MySQL");
+  await expect("a change to a watched file appears without a reload", "notReloaded && draws('watched', 'MySQL')");
+  await expect("in the same view", "canvas('watched') === first");
+
+  watched.body = source("SQLite");
+  await expect("and so does the next one", "draws('watched', 'SQLite')");
+  await sleep(500);
+  await evaluate(`
+    window.changes = 0;
+    window.observer = new MutationObserver((list) => (changes += list.length));
+    observer.observe(viewer("watched").shadowRoot, { subtree: true, childList: true, characterData: true, attributes: true });
+  `);
+  let reads = watched.reads;
+  await sleep(1000);
+  check("unchanged text is still read", watched.reads >= reads + 3);
+  check("and redraws nothing", (await evaluate("changes")) === 0);
+  await evaluate("observer.disconnect()");
+
+  Object.assign(watched, { delay: 600, mostOpen: 0 });
+  reads = watched.reads;
+  await sleep(2000);
+  check("reads of a slow server never overlap", watched.reads >= reads + 2 && watched.mostOpen === 1);
+  await evaluate("viewer('watched').setAttribute('watch', '0.1')");
+  await sleep(1000);
+  check("nor when watch changes during one", watched.mostOpen === 1);
+  watched.delay = 0;
+  await sleep(700);
+
+  await evaluate("viewer('watched').setAttribute('src', 'office.mariner')");
+  await expect("changing src leaves the old file", "draws('watched', 'Gateway')");
+  reads = watched.reads;
+  await sleep(600);
+  check("and stops reading it", watched.reads === reads);
+  await evaluate("viewer('watched').setAttribute('src', 'watched.mariner')");
+  await expect("and back again", "draws('watched', 'SQLite')");
+  await evaluate("viewer('watched').remove()");
+  await sleep(200);
+  reads = watched.reads;
+  await sleep(600);
+  check("removing a viewer stops its reads", watched.reads === reads);
+
+  await evaluate("add('once', { src: 'watched.mariner' })");
+  await expect("without watch a viewer draws", "draws('once', 'SQLite')");
+  reads = watched.reads;
+  await sleep(600);
+  check("and reads its file once", watched.reads === reads);
+  await evaluate("viewer('once').setAttribute('watch', '0.2')");
+  watched.body = source("Redis");
+  await expect("watch added later starts reading", "draws('once', 'Redis')");
+  await evaluate("viewer('once').removeAttribute('watch')");
+  await sleep(300);
+  reads = watched.reads;
+  await sleep(600);
+  check("and taken away stops", watched.reads === reads);
+  await evaluate("viewer('once').remove()");
+
+  // What a visitor has done to the view survives a re-read. All of it through the mouse, judged by the labels.
+  const view = (mail, header = "") =>
+    `${header}region eu "EU West" {\n  server web "Web"\n  database db "Postgres"\n}\nserver mail "${mail}"\nweb --> db\n`;
+  watched.body = view("Mail");
+  await evaluate(`
+    add("kept", { src: "watched.mariner", watch: "0.2" });
+    window.label = (text) => [...viewer("kept").shadowRoot.querySelectorAll("div, span")]
+      .find((element) => element.checkVisibility() &&
+        [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() === text));
+    window.middle = (text) => {
+      const box = label(text).getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    window.apart = (a, b) => Math.hypot(middle(a).x - middle(b).x, middle(a).y - middle(b).y);
+  `);
+  await expect("a viewer to look around in draws", "draws('kept', 'Mail')");
+  await sleep(1000);
+  /** Clicks here and there round a label, nearest first and mostly above it, where its object is, until `done`. */
+  const clickNear = async (text, done, clicks = 1) => {
+    const offsets = [];
+    for (let x = -60; x <= 60; x += 30) for (let y = -60; y <= 30; y += 15) offsets.push({ x, y });
+    offsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    const { x, y } = await evaluate(`middle('${text}')`);
+    for (const offset of offsets) {
+      const at = { x: x + offset.x, y: y + offset.y };
+      for (let i = 1; i <= clicks; i++) await click(at, i);
+      await sleep(400);
+      if (await evaluate(done)) return true;
+    }
+    return false;
+  };
+  /** Whether a Node is selected: a wheel zoom holds the selection still, and otherwise the point under the pointer. */
+  const heldStill = async (text) => {
+    const was = await evaluate(`middle('${text}')`);
+    const far = { x: was.x + 350, y: was.y - 100 };
+    await mouse("mouseWheel", far, { deltaX: 0, deltaY: -100 });
+    await sleep(600);
+    const now = await evaluate(`middle('${text}')`);
+    await mouse("mouseWheel", far, { deltaX: 0, deltaY: 100 });
+    await sleep(600);
+    return Math.hypot(now.x - was.x, now.y - was.y) < 15;
+  };
+  const centre = await evaluate(
+    "(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(canvas('kept').getBoundingClientRect())",
+  );
+  const fresh = await evaluate("apart('EU West', 'Mail')");
+  // The first click activates the diagram.
+  await click({ x: centre.x - 420, y: centre.y + 170 });
+  await mouse("mouseWheel", centre, { deltaX: 0, deltaY: -200 });
+  await sleep(600);
+  const zoomed = await evaluate("apart('EU West', 'Mail')");
+  check("the visitor can zoom", zoomed > fresh * 1.1);
+  check("and collapse a Platform", await clickNear("EU West", "!label('Web') && label('EU West')", 2));
+  check("a Node that isn't selected moves with a wheel zoom elsewhere", !(await heldStill("Mail")));
+  // Its object is above its name.
+  const name = await evaluate("middle('Mail')");
+  await click({ x: name.x, y: name.y - 60 });
+  await sleep(600);
+  check("and select a Node", await heldStill("Mail"));
+  const before = await evaluate("apart('EU West', 'Mail')");
+  watched.body = view("Post");
+  await expect("a change to the file is shown", "draws('kept', 'Post')");
+  await sleep(1000);
+  check("with the camera kept", Math.abs((await evaluate("apart('EU West', 'Post')")) / before - 1) < 0.05);
+  check("and the Platform still collapsed", await evaluate("!label('Web') && !label('Postgres')"));
+  check("and the selection kept", await heldStill("Post"));
+
+  watched.body = view("Post", "%%{ camera: 0,0,0.5,0 }%%\n");
+  await expect("a camera new in the header applies", `apart('EU West', 'Post') < ${before} * 0.8`);
+  await sleep(1000);
+  const headed = await evaluate("apart('EU West', 'Post')");
+  watched.body = view("Mailbox", "%%{ camera: 0,0,2,0 }%%\n");
+  await expect("and so does a changed one", `label('Mailbox') && apart('EU West', 'Mailbox') > ${headed} * 1.5`);
+  await evaluate("viewer('kept').remove()");
+
+  // A bad save or a failed read leaves the last good diagram up, with the error over it.
+  const good = (name) => `server a "${name}"\n`;
+  const bad = "server a\na --> \n";
+  const up = (label) =>
+    `draws('mend', '${label}') && canvas('mend') === first && canvas('mend').checkVisibility()`;
+  const over = `(() => {
+    const box = viewer('mend').shadowRoot.querySelector('[role=alert]')?.getBoundingClientRect();
+    const all = viewer('mend').getBoundingClientRect();
+    return box?.height > 0 && box.height <= all.height / 2 && box.bottom <= all.bottom + 1;
+  })()`;
+  watched.body = good("One");
+  await evaluate("add('mend', { src: 'watched.mariner', watch: '0.2' })");
+  await expect("a viewer to break draws", "draws('mend', 'One')");
+  await evaluate("window.first = canvas('mend')");
+  const logged = problems.length;
+
+  watched.body = bad;
+  await expect("a save that doesn't parse shows the error", `/2:/.test(${alert("mend")})`);
+  check("clear of the activation hint", await evaluate(`(() => {
+    const [hint, error] = [".shield span", "[role=alert]"]
+      .map((selector) => viewer('mend').shadowRoot.querySelector(selector).getBoundingClientRect());
+    return hint.height > 0 && hint.bottom <= error.top;
+  })()`));
+  check("over the last good diagram", await evaluate(`${up("One")} && ${over}`));
+  await evaluate(`
+    window.changes = 0;
+    window.observer = new MutationObserver((list) => (changes += list.length));
+    observer.observe(viewer("mend").shadowRoot, { subtree: true, childList: true, characterData: true, attributes: true });
+  `);
+  await sleep(700);
+  check("and stays as it is while the file does", (await evaluate("changes")) === 0);
+  await evaluate("observer.disconnect()");
+  watched.body = good("Two");
+  await expect("the error clears once the file is fixed", `!${alert("mend")} && ${up("Two")}`);
+  watched.body = bad;
+  await expect("broken again", `/2:/.test(${alert("mend")})`);
+  watched.body = good("Two");
+  await expect("and put back as it was, the error clears", `!${alert("mend")} && ${up("Two")}`);
+
+  watched.body = `%%{ renderer: nonsense }%%\n${good("Three")}`;
+  await expect("a renderer there isn't shows the error", `${alert("mend")}.includes("nonsense")`);
+  check("over the last good diagram", await evaluate(`${up("Two")} && ${over}`));
+  check("none of which reaches the console", problems.length === logged);
+
+  watched.status = 500;
+  await expect("a failed read names the file", `${alert("mend")}.includes("watched.mariner")`);
+  check("over the last good diagram", await evaluate(`${up("Two")} && ${over}`));
+  watched.status = 200;
+  await expect("and gives way to the file's own error", `${alert("mend")}.includes("nonsense")`);
+  watched.status = 500;
+  watched.body = good("Two");
+  await expect("a failed read again", `${alert("mend")}.includes("watched.mariner")`);
+  watched.status = 200;
+  await expect("clears once the file can be read", `!${alert("mend")} && ${up("Two")}`);
+  await evaluate("viewer('mend').remove()");
+
+  // A viewer that failed on first load recovers on a later read, however it failed.
+  for (const [how, status, body] of [
+    ["a file that wasn't there", 404, ""],
+    ["a Source that didn't parse", 200, bad],
+  ]) {
+    Object.assign(watched, { status, body });
+    await evaluate("add('late', { src: 'watched.mariner', watch: '0.2' })");
+    await expect(`${how} on first load shows the error`, alert("late"));
+    await sleep(500);
+    Object.assign(watched, { status: 200, body: good("Saved") });
+    await expect("and the viewer recovers", `draws('late', 'Saved') && !${alert("late")}`);
+    await evaluate("viewer('late').remove()");
+  }
+
 } finally {
   chrome.kill();
   await new Promise((resolve) => chrome.once("exit", resolve));
