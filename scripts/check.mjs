@@ -197,6 +197,110 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
   );
   check("with no console errors or warnings", problems.length === 0);
 
+  // Activation, with the browser's own wheel, mouse, touch and keys, on a page long enough to scroll.
+  await open("");
+  await expect("viewers to activate are drawn", "draws('network', 'Postgres') && draws('office', 'File server')");
+  await evaluate(`
+    document.body.style.paddingBottom = "3000px";
+    // Where a label sits in its viewer: it moves when, and only when, the view does.
+    window.at = (id, label) => {
+      const found = [...viewer(id).shadowRoot.querySelectorAll("*")]
+        .find((element) => !element.children.length && element.textContent === label);
+      const [a, b] = [found.getBoundingClientRect(), viewer(id).getBoundingClientRect()];
+      return [a.x - b.x, a.y - b.y].map(Math.round).join();
+    };
+    window.canvasClicks = 0;
+    canvas("network").addEventListener("click", () => canvasClicks++);
+    window.hinted = (id) => [...viewer(id).shadowRoot.querySelectorAll("*")]
+      .some((element) => /click .*to activate/i.test(element.textContent) && element.checkVisibility());
+  `);
+  /** A point in a viewer, well clear of its corners, after scrolling the page back to the top. */
+  const point = async (id) => {
+    await evaluate("window.scrollTo(0, 0)");
+    await sleep(100);
+    return evaluate(`(() => {
+      const box = viewer('${id}').getBoundingClientRect();
+      return { x: box.x + box.width / 3, y: box.y + box.height / 2 };
+    })()`);
+  };
+  const mouse = (type, at, more) => send("Input.dispatchMouseEvent", { type, ...at, ...more });
+  const click = async (at, clickCount = 1) => {
+    await mouse("mouseMoved", at);
+    await mouse("mousePressed", at, { button: "left", clickCount });
+    await mouse("mouseReleased", at, { button: "left", clickCount });
+  };
+  const wheel = (at) => mouse("mouseWheel", at, { deltaX: 0, deltaY: 120 });
+  const escape = async () => {
+    const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+    await send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  };
+  const drag = async (from) => {
+    await mouse("mousePressed", from, { button: "left", clickCount: 1 });
+    for (let step = 1; step <= 5; step++)
+      await mouse("mouseMoved", { x: from.x + step * 20, y: from.y }, { button: "left", buttons: 1 });
+    await mouse("mouseReleased", { x: from.x + 100, y: from.y }, { button: "left", clickCount: 1 });
+  };
+  /** Whether the wheel over a viewer scrolls the page and leaves the view alone. */
+  const scrollsPast = async (name, id, label) => {
+    const over = await point(id);
+    const before = await evaluate(`at('${id}', '${label}')`);
+    await wheel(over);
+    await expect(name, "scrollY > 0");
+    check("and the view stays put", (await evaluate(`at('${id}', '${label}')`)) === before);
+  };
+  /** Whether the wheel over a viewer moves its view and leaves the page alone. */
+  const takesWheel = async (name, id, label) => {
+    const over = await point(id);
+    const before = await evaluate(`at('${id}', '${label}')`);
+    await wheel(over);
+    await expect(name, `at('${id}', '${label}') !== '${before}'`);
+    await sleep(300);
+    check("and the page stays put", (await evaluate("scrollY")) === 0);
+  };
+
+  await expect("an inactive diagram hints that a click activates it", "hinted('network')");
+  await scrollsPast("the wheel over an inactive diagram scrolls the page", "network", "Postgres");
+
+  await click(await point("network"));
+  await sleep(100);
+  check("the activating click doesn't reach the diagram", (await evaluate("canvasClicks")) === 0);
+  await expect("and the hint goes", "!hinted('network')");
+  await takesWheel("the wheel over an active diagram moves the view", "network", "Postgres");
+  const from = await point("network");
+  const undragged = await evaluate("at('network', 'Postgres')");
+  await drag(from);
+  await expect("a drag moves the view of an active diagram", `at('network', 'Postgres') !== '${undragged}'`);
+  check("and it stays active after the drag", !(await evaluate("hinted('network')")));
+
+  await escape();
+  await expect("Escape deactivates it", "hinted('network')");
+  await scrollsPast("so the wheel scrolls the page again", "network", "Postgres");
+
+  await click(await point("network"));
+  await click(await point("office"));
+  await expect("a click on another diagram deactivates the first", "hinted('network') && !hinted('office')");
+  await evaluate("window.scrollTo(0, 0)");
+  await click({ x: 1100, y: 20 });
+  await expect("a click outside deactivates", "hinted('office')");
+
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const swipe = async (id) =>
+    send("Input.synthesizeScrollGesture", { ...(await point(id)), yDistance: -200, gestureSourceType: "touch" });
+  const unswiped = await evaluate("at('network', 'Postgres')");
+  await swipe("network");
+  await expect("a swipe over an inactive diagram scrolls the page", "scrollY > 0");
+  check("and leaves it inactive and unmoved", await evaluate(`hinted('network') && at('network', 'Postgres') === '${unswiped}'`));
+  const tapped = await point("network");
+  await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [tapped] });
+  await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect("a tap activates it", "!hinted('network')");
+  await swipe("network");
+  await expect("a swipe over an active diagram moves the view", `at('network', 'Postgres') !== '${unswiped}'`);
+  check("and not the page", (await evaluate("scrollY")) === 0);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  check("activation causes no console errors or warnings", problems.length === 0);
+
   // Failures. The browser itself reports the missing file, so the console is judged above, before these.
   const alert = (id) => `(viewer('${id}')?.shadowRoot?.querySelector('[role=alert]')?.textContent ?? "")`;
   await evaluate(`
@@ -305,12 +409,6 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
   `);
   await expect("a viewer to look around in draws", "draws('kept', 'Mail')");
   await sleep(1000);
-  const mouse = (type, at, more = {}) => send("Input.dispatchMouseEvent", { type, ...at, ...more });
-  const click = async (at, clickCount = 1) => {
-    await mouse("mouseMoved", at);
-    await mouse("mousePressed", at, { button: "left", clickCount });
-    await mouse("mouseReleased", at, { button: "left", clickCount });
-  };
   /** Clicks here and there round a label, nearest first and mostly above it, where its object is, until `done`. */
   const clickNear = async (text, done, clicks = 1) => {
     const offsets = [];
@@ -340,6 +438,7 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
     "(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(canvas('kept').getBoundingClientRect())",
   );
   const fresh = await evaluate("apart('EU West', 'Mail')");
+  // The first click activates the diagram.
   await click({ x: centre.x - 420, y: centre.y + 170 });
   await mouse("mouseWheel", centre, { deltaX: 0, deltaY: -200 });
   await sleep(600);
@@ -386,6 +485,11 @@ return ![...viewer("network").shadowRoot.querySelectorAll("input, select, textar
 
   watched.body = bad;
   await expect("a save that doesn't parse shows the error", `/2:/.test(${alert("mend")})`);
+  check("clear of the activation hint", await evaluate(`(() => {
+    const [hint, error] = [".shield span", "[role=alert]"]
+      .map((selector) => viewer('mend').shadowRoot.querySelector(selector).getBoundingClientRect());
+    return hint.height > 0 && hint.bottom <= error.top;
+  })()`));
   check("over the last good diagram", await evaluate(`${up("One")} && ${over}`));
   await evaluate(`
     window.changes = 0;

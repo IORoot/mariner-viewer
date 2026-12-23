@@ -34,6 +34,10 @@ A viewer is full width and 400px high. Size it with ordinary CSS:
 mariner-viewer { width: 600px; height: 70vh; }
 ```
 
+## Activation
+
+A diagram takes no input until a visitor clicks or taps it, so the wheel, trackpad or a swipe over it scrolls the page as usual. A small hint on the diagram says so. The activating click selects nothing; after it, the wheel zooms and drags move the view. A click or tap outside the diagram, or Escape, deactivates it.
+
 ## Watching the file
 
 ```html

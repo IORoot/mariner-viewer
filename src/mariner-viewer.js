@@ -12,12 +12,31 @@ const read = async (src, signal) => {
 const STYLE = `
 :host { display: block; position: relative; width: 100%; height: 400px }
 :host([hidden]) { display: none }
-.box { position: absolute; inset: 0; z-index: 0 }
+.box { position: absolute; inset: 0; isolation: isolate }
+/* Lies over an inactive diagram, so that wheel and swipe find nothing that would keep them from the page. */
+.shield { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center;
+  width: 100%; margin: 0; padding: 8px; border: 0; background: transparent; cursor: pointer;
+  user-select: none; -webkit-user-select: none }
+.shield[hidden] { display: none }
+.shield span { padding: 2px 8px; font: 12px/18px monospace; color: #fff1e8; background: #1d2b53cc }
+/* The hint moves clear of an error over the diagram. */
+.shield:has(~ .failure) { align-items: flex-start }
 /* Along the bottom of a diagram, clear of its buttons; the whole box when there is none. */
 .failure { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 50%; overflow: auto; box-sizing: border-box; padding: 16px; font: 13px/18px monospace;
   color: #fff1e8; background: #1d2b53; overflow-wrap: anywhere }
 .failure.alone { top: 0; max-height: none }
 `;
+
+const makeShield = (activate) => {
+  const shield = document.createElement("button");
+  shield.type = "button";
+  shield.className = "shield";
+  const hint = document.createElement("span");
+  hint.textContent = "Click or tap to activate";
+  shield.append(hint);
+  shield.addEventListener("click", activate);
+  return shield;
+};
 
 class MarinerViewer extends HTMLElement {
   static observedAttributes = ["src", "watch"];
@@ -36,9 +55,19 @@ class MarinerViewer extends HTMLElement {
   /** Counts loads, so that one overtaken by another can tell and give up. */
   #load = 0;
   #connected = false;
+  /** Lies over the diagram while it is inactive; a click or tap on it activates. */
+  #shield = makeShield(() => (this.#shield.hidden = true));
+  /** Ends the page-wide listeners that deactivate. */
+  #listening;
 
   connectedCallback() {
     this.#connected = true;
+    this.#listening = new AbortController();
+    const options = { capture: true, signal: this.#listening.signal };
+    // A click or tap elsewhere. Not "click", which iOS keeps from the document for most of a page;
+    // a swipe that scrolls ends in "pointercancel", so it doesn't count.
+    document.addEventListener("pointerup", (event) => event.composedPath().includes(this) || this.#deactivate(), options);
+    document.addEventListener("keydown", (event) => event.key === "Escape" && this.#deactivate(), options);
     this.#show();
   }
 
@@ -53,7 +82,13 @@ class MarinerViewer extends HTMLElement {
   disconnectedCallback() {
     this.#connected = false;
     this.#stop();
+    this.#listening.abort();
+    this.#deactivate();
     this.#empty();
+  }
+
+  #deactivate() {
+    this.#shield.hidden = false;
   }
 
   /** Starts afresh with the file at `src`. What is shown stays until that has been read. */
@@ -120,6 +155,8 @@ class MarinerViewer extends HTMLElement {
       const view = await render(text, box);
       if (load !== this.#load) return view?.dispose();
       this.#view = view;
+      // The library has put its error in the box instead: leave that free to be scrolled and copied.
+      if (!view) this.#shield.remove();
     }
     this.#source = text;
   }
@@ -137,6 +174,8 @@ class MarinerViewer extends HTMLElement {
       this.#root.append(failure);
     }
     failure.classList.toggle("alone", !this.#view);
+    // With no diagram there is nothing to activate.
+    if (!this.#view) this.#shield.remove();
     // Left alone when it already says so, so that a watched file's error doesn't flicker.
     if (failure.textContent !== message) failure.textContent = message;
   }
@@ -149,7 +188,7 @@ class MarinerViewer extends HTMLElement {
     style.textContent = STYLE;
     const box = document.createElement("div");
     box.className = "box";
-    this.#root.replaceChildren(style, box);
+    this.#root.replaceChildren(style, box, this.#shield);
     return box;
   }
 }
