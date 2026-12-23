@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mariner Viewer example</title>
+  <link rel="icon" href="data:,">
+  <script src="mariner-viewer.js"></script>
+  <style>
+    body { margin: 0 auto; max-width: 960px; padding: 16px; font-family: system-ui, sans-serif; }
+    #office { width: 600px; height: 300px; }
+  </style>
+</head>
+<body>
+  <h1>Mariner Viewer</h1>
+  <p>The default size is the full width and 400px high.</p>
+  <mariner-viewer id="network" src="network.mariner"></mariner-viewer>
+  <p>A second viewer, sized with CSS. Its file asks for the Game Boy renderer and bigger labels.</p>
+  <mariner-viewer id="office" src="office.mariner"></mariner-viewer>
+</body>
+</html>

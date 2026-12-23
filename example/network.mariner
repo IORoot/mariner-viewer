@@ -1,0 +1,7 @@
+cloud internet "Internet"
+region eu "EU West" {
+  server web "Web"
+  database db "Postgres"
+}
+internet --> web : HTTPS
+web ==> db
