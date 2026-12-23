@@ -37,6 +37,9 @@ select { position: absolute; z-index: 2; top: 8px; left: 8px; font: 12px monospa
 const canFullscreen = () =>
   document.fullscreenEnabled && typeof Element.prototype.requestFullscreen === "function";
 
+const fullscreenButtonText = (viewer) =>
+  document.fullscreenElement === viewer ? "Exit fullscreen" : "Fullscreen";
+
 const makeShield = (activate) => {
   const shield = document.createElement("button");
   shield.type = "button";
@@ -64,8 +67,8 @@ class MarinerViewer extends HTMLElement {
   #timer;
   #reading = false;
   #abort;
-  /** Counts loads, so that one overtaken by another can tell and give up. */
-  #load = 0;
+  /** Counts generations, so that a load overtaken by another can tell and give up. */
+  #generation = 0;
   #connected = false;
   /** Lies over the diagram while it is inactive; a click or tap on it activates. */
   #shield = makeShield(() => (this.#shield.hidden = true));
@@ -79,7 +82,12 @@ class MarinerViewer extends HTMLElement {
     // A click or tap elsewhere. Not "click", which iOS keeps from the document for most of a page;
     // a swipe that scrolls ends in "pointercancel", so it doesn't count.
     document.addEventListener("pointerup", (event) => event.composedPath().includes(this) || this.#deactivate(), options);
-    document.addEventListener("keydown", (event) => event.key === "Escape" && this.#deactivate(), options);
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      // Escape leaves fullscreen; #fullscreenChanged deactivates once it has.
+      if (document.fullscreenElement === this) document.exitFullscreen();
+      else this.#deactivate();
+    }, options);
     document.addEventListener("fullscreenchange", () => this.#fullscreenChanged(), options);
     this.#show();
   }
@@ -108,8 +116,9 @@ class MarinerViewer extends HTMLElement {
 
   #fullscreenChanged() {
     if (document.fullscreenElement === this) this.#shield.hidden = true;
+    else this.#deactivate();
     const button = this.#root.querySelector(".fullscreen");
-    if (button) button.textContent = document.fullscreenElement === this ? "Exit fullscreen" : "Fullscreen";
+    if (button) button.textContent = fullscreenButtonText(this);
   }
 
   /** Starts afresh with the file at `src`. What is shown stays until that has been read. */
@@ -122,7 +131,7 @@ class MarinerViewer extends HTMLElement {
 
   /** Gives up any read under way and any to come. */
   #stop() {
-    this.#load++;
+    this.#generation++;
     this.#reading = false;
     this.#abort?.abort();
     clearTimeout(this.#timer);
@@ -136,46 +145,46 @@ class MarinerViewer extends HTMLElement {
   }
 
   async #read() {
-    const load = this.#load;
+    const generation = this.#generation;
     const src = this.getAttribute("src");
     this.#reading = true;
     this.#abort = new AbortController();
-    let text, unread;
+    let text, readError;
     try {
       text = await read(src, this.#abort.signal);
     } catch (error) {
-      unread = `Could not read ${src}: ${error.message}`;
+      readError = `Could not read ${src}: ${error.message}`;
     }
-    if (load !== this.#load) return;
-    if (!unread && text !== this.#text) {
+    if (generation !== this.#generation) return;
+    if (!readError && text !== this.#text) {
       this.#text = text;
       this.#rejection = undefined;
       try {
-        await this.#draw(text, load);
+        await this.#draw(text, generation);
       } catch (error) {
-        if (load === this.#load) this.#rejection = error.message;
+        if (generation === this.#generation) this.#rejection = error.message;
       }
-      if (load !== this.#load) return;
+      if (generation !== this.#generation) return;
     }
-    this.#report(unread ?? this.#rejection);
+    this.#report(readError ?? this.#rejection);
     this.#reading = false;
     this.#schedule();
   }
 
-  async #draw(text, load) {
+  async #draw(text, generation) {
     // A view of an earlier `src` is replaced, not updated.
     if (this.#view && this.#source !== undefined) {
       this.#map ??= await parse(this.#source);
       // Starting from the Map on screen keeps each Node where it was.
       const map = await parse(text, { previous: this.#map });
-      if (load !== this.#load) return;
+      if (generation !== this.#generation) return;
       if (this.#chosen) this.#view.setMap(map, { renderer: this.#chosen });
       else this.#view.setMap(map);
       this.#map = map;
     } else {
       const box = this.#empty();
       const view = await render(text, box);
-      if (load !== this.#load) return view?.dispose();
+      if (generation !== this.#generation) return view?.dispose();
       this.#view = view;
       // The library has put its error in the box instead: leave that free to be scrolled and copied.
       if (!view) this.#shield.remove();
@@ -208,7 +217,7 @@ class MarinerViewer extends HTMLElement {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "fullscreen";
-      button.textContent = document.fullscreenElement === this ? "Exit fullscreen" : "Fullscreen";
+      button.textContent = fullscreenButtonText(this);
       button.addEventListener("click", async () => {
         if (document.fullscreenElement === this) await document.exitFullscreen();
         else {
