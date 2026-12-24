@@ -180,7 +180,7 @@ return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
   );
   await expect(
     "a diagram whose header names a renderer starts there",
-    "viewer('office').shadowRoot.querySelector('select')?.value === 'gameboy'",
+    "viewer('office').shadowRoot.querySelector('select')?.value === 'iso-pixel'",
   );
 
   await evaluate(`
@@ -560,18 +560,18 @@ return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
   await evaluate("add('look', { src: 'watched.mariner', watch: '0.2' })");
   await expect("a watched viewer for renderer choice draws", "draws('look', 'Plain')");
   await expect("and its dropdown starts at the default renderer", `${chosen("look")} === 'standard'`);
-  watched.body = drawn("gameboy", "Plain");
-  await expect("until the visitor chooses, the header decides", `${chosen("look")} === 'gameboy'`);
+  watched.body = drawn("iso-pixel", "Plain");
+  await expect("until the visitor chooses, the header decides", `${chosen("look")} === 'iso-pixel'`);
   await evaluate(`
     const select = viewer('look').shadowRoot.querySelector('select');
     select.value = 'iso-lowpoly';
     select.dispatchEvent(new Event('change'));
   `);
   await expect("a visitor can choose another renderer", `${chosen("look")} === 'iso-lowpoly'`);
-  watched.body = drawn("gameboy", "Renamed");
+  watched.body = drawn("iso-pixel", "Renamed");
   await expect("a re-read of the file is shown", "draws('look', 'Renamed')");
   check("and the visitor's renderer choice survives it", (await evaluate(chosen("look"))) === "iso-lowpoly");
-  watched.body = drawn("sketch", "Renamed");
+  watched.body = drawn("minimal", "Renamed");
   await sleep(600);
   check("even when the header names a different renderer", (await evaluate(chosen("look"))) === "iso-lowpoly");
   await evaluate("viewer('look').remove()");
