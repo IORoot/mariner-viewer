@@ -82,12 +82,14 @@ It is a thin wrapper over the published `mariner-js` library, which does all par
 
 ## Implementation Decisions
 
-- **Library.** Build on the published `mariner-js` 0.3.2 and its public API (`render`, `parse`, `rendererNames` and the returned View). No parsing or drawing code is written or copied. Unreleased work in the local library checkout is not included.
+- **Library.** Build on the published `mariner-js` 0.4.1 and its public API (`render`, `parse`, `rendererNames` and the returned View). No parsing or drawing code is written or copied. Unreleased work in the local library checkout is not included.
 - **Output.** One classic (non-module) script file containing the library and all its dependencies, with no companion files and no other scripts loaded at run time.
 - **Font.** The published library points at a pixel font file that its npm package does not ship. The viewer keeps its own copy of that font (Departure Mono, SIL OFL 1.1, licence included), taken from the library's repository, and embeds it in the script. The build must fail if the reference it rewrites is no longer there.
 - **Public interface.** One custom element, `mariner-viewer`, with two attributes: `src` (required, the file's URL) and `watch` (optional, seconds between re-reads). No inline Source, no JavaScript API in this version.
 - **Read-only.** The View is made with editing off. The properties panel and edit events are never enabled.
 - **Controls.** The library's own gestures and "Reset view" button, plus a renderer dropdown and a fullscreen button added by the viewer. The dropdown starts at the renderer the diagram is drawn with; until the visitor chooses one, the Source's header decides.
+- **Opening view.** A diagram too large for its viewer opens zoomed out until all of it shows, never zoomed in. A camera saved in the header is used as it is. "Reset view" goes back to the opening view, not to the library's default, which for a large diagram can be an empty patch in its middle.
+- **One layout.** Each Source is parsed once, and `render` is given the Map.
 - **Activation.** While inactive, the diagram takes no wheel, drag or touch input, so the page scrolls natively. A click or tap activates it. The activating click selects nothing.
 - **Re-reading.** Each read bypasses the HTTP cache's stale copy. If the text is unchanged, nothing happens. If it has changed, it is parsed first and only a successful parse replaces what is shown, through the View's `setMap` so that view state is kept. A camera that is new or changed in the header applies, as it does in the library. Reads never overlap.
 - **Trust.** The diagram file is chosen by the site owner and is treated as trusted: the library's default of allowing icons loaded from URLs is left on. Label HTML is already sanitised by the library.

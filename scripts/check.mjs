@@ -200,6 +200,30 @@ return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
   await expect("a viewer given its src later draws", "draws('late', 'Postgres')");
   await evaluate("viewer('late').remove()");
 
+  await evaluate(`
+    // Two servers far apart, with nothing between them: at the library's own zoom neither is in view.
+    for (const [id, header] of [["large", ""], ["saved", "%25%25{ camera: 0,0,1,0 }%25%25%0A"]]) {
+      const element = document.createElement("mariner-viewer");
+      element.id = id;
+      element.setAttribute("src", "data:text/plain," + header + "server first [at: 0,0]%0Aserver last [at: 600,300]");
+      document.body.append(element);
+    }
+    window.inView = (id, label) => {
+      const found = [...viewer(id).shadowRoot.querySelectorAll("*")]
+        .find((element) => !element.children.length && element.textContent === label && element.checkVisibility());
+      if (!found) return false;
+      const [a, b] = [found.getBoundingClientRect(), viewer(id).getBoundingClientRect()];
+      return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
+    };
+  `);
+  await expect("a large diagram opens with all of it in view", "inView('large', 'first') && inView('large', 'last')");
+  await evaluate("viewer('large').shadowRoot.querySelector('[data-mariner=reset]').click()");
+  await sleep(300);
+  check("and Reset view keeps it so", await evaluate("inView('large', 'first') && inView('large', 'last')"));
+  await expect("a camera saved in the header is kept", "canvas('saved') && viewer('saved').shadowRoot.querySelector('select')");
+  check("however large the diagram", !(await evaluate("inView('saved', 'first') || inView('saved', 'last')")));
+  await evaluate("viewer('large').remove(); viewer('saved').remove()");
+
   // Long enough for a few frames of animation, which compiles the traffic shader.
   await sleep(1000);
   check("no console errors or warnings", problems.length === 0);
