@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (2026-12-24)
+
+Large diagrams open with all of them in view.
+
+### Bug fixes
+
+- "Reset view" goes back to how the diagram opened, not to the middle of it, which could be an empty patch of a large one.
+
+### Changes
+
+- A diagram too large for its viewer opens zoomed out to show all of it, unless its header saves a camera.
+- A diagram is laid out once when it first loads, not twice, so it opens sooner.
+
 ## 0.1.0 (2026-12-24)
 
 The first version: a Mariner diagram on any page, from one script.
