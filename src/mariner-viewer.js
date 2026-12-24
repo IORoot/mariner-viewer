@@ -40,6 +40,25 @@ const canFullscreen = () =>
 const fullscreenButtonText = (viewer) =>
   document.fullscreenElement === viewer ? "Exit fullscreen" : "Fullscreen";
 
+/** The library's scale at zoom 1, and the tilt of its isometric view. */
+const PIXELS_PER_UNIT = 8;
+const TILT = Math.atan(Math.SQRT1_2);
+
+/** The camera a diagram opens at: the one its header saves, or else the library's own, zoomed out if need be to show it all. */
+const openingCamera = ({ header, nodes }, { clientWidth, clientHeight }) => {
+  if (header?.camera) return header.camera;
+  const across = (from, size) =>
+    Math.max(...nodes.map((node) => node.position[from] + node.size[size])) -
+    Math.min(...nodes.map((node) => node.position[from]));
+  // The ground seen corner on: as wide as both its sides, each at 45°.
+  const wide = (across("x", "width") + across("y", "depth")) * Math.SQRT1_2;
+  const high = wide * Math.sin(TILT) + across("z", "height") * Math.cos(TILT);
+  // The margin leaves room for labels and for Links that go round the outside.
+  const fits = (0.9 / PIXELS_PER_UNIT) * Math.min(clientWidth / wide, clientHeight / high);
+  // With no Nodes, or in a viewer that is hidden, there is nothing to fit.
+  return { panX: 0, panY: 0, zoom: fits > 0 ? Math.min(1, fits) : 1, yaw: 0 };
+};
+
 const makeShield = (activate) => {
   const shield = document.createElement("button");
   shield.type = "button";
@@ -58,7 +77,7 @@ class MarinerViewer extends HTMLElement {
   /** The text last read from `src`, and why it couldn't replace the diagram on screen, if it couldn't. */
   #text;
   #rejection;
-  /** The text of the diagram on screen, and the Map parsed from it once that is needed. */
+  /** The text of the diagram on screen, and the Map parsed from it. */
   #source;
   #map;
   /** The renderer the visitor chose; until then the Source's header decides. */
@@ -74,6 +93,14 @@ class MarinerViewer extends HTMLElement {
   #shield = makeShield(() => (this.#shield.hidden = true));
   /** Ends the page-wide listeners that deactivate. */
   #listening;
+
+  constructor() {
+    super();
+    // The library's own reset, which has just run, goes to the middle of the diagram however large that is.
+    this.#root.addEventListener("click", ({ target }) => {
+      if (target.dataset?.mariner === "reset") this.#view?.setCamera(openingCamera(this.#map, this));
+    });
+  }
 
   connectedCallback() {
     this.#connected = true;
@@ -174,7 +201,6 @@ class MarinerViewer extends HTMLElement {
   async #draw(text, generation) {
     // A view of an earlier `src` is replaced, not updated.
     if (this.#view && this.#source !== undefined) {
-      this.#map ??= await parse(this.#source);
       // Starting from the Map on screen keeps each Node where it was.
       const map = await parse(text, { previous: this.#map });
       if (generation !== this.#generation) return;
@@ -183,12 +209,15 @@ class MarinerViewer extends HTMLElement {
       this.#map = map;
     } else {
       const box = this.#empty();
-      const view = await render(text, box);
+      // Laid out once. A Source that can't be is for `render`, which shows what is wrong.
+      const map = await parse(text).catch(() => undefined);
+      const view = await render(map ?? text, box);
       if (generation !== this.#generation) return view?.dispose();
       this.#view = view;
       // The library has put its error in the box instead: leave that free to be scrolled and copied.
       if (!view) this.#shield.remove();
-      else this.#map = await parse(text);
+      this.#map = map;
+      view?.setCamera(openingCamera(map, box));
     }
     this.#source = text;
     this.#controls();
