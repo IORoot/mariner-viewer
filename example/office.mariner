@@ -1,4 +1,4 @@
-%%{ renderer: gameboy, text-size: 14 }%%
+%%{ renderer: iso-pixel, text-size: 14 }%%
 router gateway "Gateway"
 server files "File server"
 database backup "Backup"
