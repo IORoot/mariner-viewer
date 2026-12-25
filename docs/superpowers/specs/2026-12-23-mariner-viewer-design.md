@@ -32,7 +32,7 @@ It is a thin wrapper over the published `mariner-js` library, which does all par
 
 12. As a diagram author, I want every renderer, Entity type and built-in icon from the published library to be available, so that anything that draws in the playground (at that library version) draws here.
 13. As a diagram author, I want the Source's header (renderer, camera, label settings) to be honoured, so that the diagram opens the way I saved it.
-14. As a visitor, I want labels in Mariner's pixel font, so that the diagram looks as it does in the playground.
+14. As a visitor, I want labels drawn as the playground draws them, so that the diagram looks the same.
 
 ### Looking around
 
@@ -84,7 +84,7 @@ It is a thin wrapper over the published `mariner-js` library, which does all par
 
 - **Library.** Build on the published `mariner-js` 0.4.1 and its public API (`render`, `parse`, `rendererNames` and the returned View). No parsing or drawing code is written or copied. Unreleased work in the local library checkout is not included.
 - **Output.** One classic (non-module) script file containing the library and all its dependencies, with no companion files and no other scripts loaded at run time.
-- **Font.** The published library points at a pixel font file that its npm package does not ship. The viewer keeps its own copy of that font (Departure Mono, SIL OFL 1.1, licence included), taken from the library's repository, and embeds it in the script. The build must fail if the reference it rewrites is no longer there.
+- **Font.** The viewer ships none: `mariner-js` 0.5.3 draws labels in installed fonts. (Until then the viewer embedded its own copy of the pixel font.)
 - **Public interface.** One custom element, `mariner-viewer`, with two attributes: `src` (required, the file's URL) and `watch` (optional, seconds between re-reads). No inline Source, no JavaScript API in this version.
 - **Read-only.** The View is made with editing off. The properties panel and edit events are never enabled.
 - **Controls.** The library's own gestures and "Reset view" button, plus a renderer dropdown and a fullscreen button added by the viewer. The dropdown starts at the renderer the diagram is drawn with; until the visitor chooses one, the Source's header decides.

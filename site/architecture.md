@@ -11,7 +11,7 @@ How Mariner Viewer is built, for anyone changing it. To use it, start with the [
 | File | Does |
 |---|---|
 | `src/mariner-viewer.js` | Defines the `<mariner-viewer>` element. All of the viewer's own code is here |
-| `scripts/build.mjs` | Bundles the viewer, `mariner-js` and the font into `dist/mariner-viewer.js` |
+| `scripts/build.mjs` | Bundles the viewer, `mariner-js` into `dist/mariner-viewer.js` |
 | `scripts/serve.mjs` | Serves the example pages, for you and for the browser check |
 | `scripts/check.mjs` | Checks the built script in headless Chrome |
 | `scripts/changelog.mjs` | Keeps `CHANGELOG.md` |
@@ -33,7 +33,7 @@ An inactive diagram has a transparent button over it. The button takes the click
 
 ## The build
 
-The result is one plain script that loads no other script. The npm package of `mariner-js` leaves out its pixel font, so the build puts a copy of the font inside the script. It fails if `mariner-js` changes the line that names the font.
+The result is one plain script that loads no other script. Labels are drawn in fonts installed on the reader's machine, as `mariner-js` chooses them.
 
 ## The browser check
 

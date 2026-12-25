@@ -17,7 +17,7 @@ hero:
       link: /reference
 features:
   - title: One file
-    details: The layout engine, every renderer, the icons and the font are in a single script.
+    details: The layout engine, every renderer and the icons are in a single script.
     link: /quick-start
   - title: Stays out of the way
     details: The page scrolls past a diagram as usual until a visitor clicks it.
