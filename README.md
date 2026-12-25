@@ -1,6 +1,6 @@
 # Mariner Viewer
 
-![Viewer 0.2.0](https://img.shields.io/badge/Viewer-0.2.0-555) ![Mariner.js 0.5.3](https://img.shields.io/badge/Mariner.js-0.5.3-e03a2f) <!-- versions -->
+![Viewer 0.2.0](https://img.shields.io/badge/Viewer-0.2.0-555) ![Mariner.js 0.5.4](https://img.shields.io/badge/Mariner.js-0.5.4-e03a2f) <!-- versions -->
 
 A single script that shows a [Mariner](https://github.com/IORoot/mariner.js) diagram file on a web page, read-only. Visitors can pan, orbit, roll, zoom, select and collapse; the only way to change the diagram is to change the file.
 
