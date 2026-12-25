@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Embed the font from whichever mariner-js chunk holds it, and update to 0.5.0.
+
 ## 0.2.0 (2026-12-24)
 
 Large diagrams open with all of them in view.
@@ -12,6 +18,7 @@ Large diagrams open with all of them in view.
 
 - A diagram too large for its viewer opens zoomed out to show all of it, unless its header saves a camera.
 - A diagram is laid out once when it first loads, not twice, so it opens sooner.
+
 
 ## 0.1.0 (2026-12-24)
 
