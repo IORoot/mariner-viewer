@@ -6,14 +6,14 @@ import { build } from "esbuild";
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
-/** The library's pointer to its font, a file its npm package doesn't ship. */
+/** The library's pointer to its font, a file its npm package doesn't ship. It sits in whichever dist chunk holds the labels, so every dist module is searched. */
 const FONT_REFERENCE = 'new URL("../fonts/departure-mono-latin-400-normal.woff2", import.meta.url).href';
 
 const embedFont = {
   name: "embed-font",
   setup({ onLoad, onEnd }) {
     let embedded = false;
-    onLoad({ filter: /[\\/]mariner-js[\\/]dist[\\/]index\.mjs$/ }, async ({ path }) => {
+    onLoad({ filter: /[\\/]mariner-js[\\/]dist[\\/][^\\/]+\.mjs$/ }, async ({ path }) => {
       const source = await readFile(path, "utf8");
       if (!source.includes(FONT_REFERENCE)) return;
       embedded = true;
