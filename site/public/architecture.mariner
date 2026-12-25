@@ -1,0 +1,7 @@
+server file "Diagram file"
+region page "Your page" {
+  server viewer "mariner-viewer"
+  server library "mariner-js"
+}
+file --> viewer : text
+viewer --> library : map

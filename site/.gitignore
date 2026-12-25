@@ -1,0 +1,9 @@
+node_modules/
+.vitepress/cache/
+.vitepress/dist/
+.DS_Store
+# Copied from the viewer by `npm run viewer`
+public/mariner-viewer.js
+public/*.mariner
+!public/architecture.mariner
+changelog.md
