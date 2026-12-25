@@ -650,7 +650,8 @@ return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
 } finally {
   chrome.kill();
   await new Promise((resolve) => chrome.once("exit", resolve));
-  rmSync(profile, { recursive: true, force: true });
+  // Chrome's helper processes can still be writing to the profile for a moment after it exits.
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   server.close();
 }
 
