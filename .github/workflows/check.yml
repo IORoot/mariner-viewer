@@ -1,0 +1,24 @@
+name: check
+
+# Runs the viewer's checks on pull requests and pushes to main. They drive a real browser, so they
+# run here on the same runner that the mariner-js update workflow uses.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check
