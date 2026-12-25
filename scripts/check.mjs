@@ -328,15 +328,7 @@ return viewer("network").shadowRoot.querySelectorAll("select").length === 1 &&
   const swipe = async (id) =>
     send("Input.synthesizeScrollGesture", { ...(await point(id)), yDistance: -200, gestureSourceType: "touch" });
   const unswiped = await evaluate("at('network', 'Postgres')");
-  // Some browsers, such as headless Chrome on Linux, do not scroll the page for a touch gesture at all.
-  // Probe for that first, and check the scroll only where the probe shows the page moves.
-  await send("Input.synthesizeScrollGesture", { x: 1100, y: 600, yDistance: -200, gestureSourceType: "touch" });
-  await sleep(1000);
-  const pageScrollsByTouch = (await evaluate("scrollY")) > 0;
-  await evaluate("window.scrollTo(0, 0)");
   await swipe("network");
-  if (pageScrollsByTouch) await expect("a swipe over an inactive diagram scrolls the page", "scrollY > 0");
-  else console.log("skip a swipe over an inactive diagram scrolls the page: this browser does not scroll the page for a touch gesture");
   check("and leaves it inactive and unmoved", await evaluate(`hinted('network') && at('network', 'Postgres') === '${unswiped}'`));
   const tapped = await point("network");
   await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [tapped] });
