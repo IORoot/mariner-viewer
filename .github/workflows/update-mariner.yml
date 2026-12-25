@@ -54,7 +54,7 @@ jobs:
         env:
           V: ${{ steps.version.outputs.version }}
         run: |
-          npm install mariner-js@$V --save-exact --package-lock-only
+          npm install mariner-js@$V --save-exact
 
       - name: Stop if nothing changed
         id: changed
