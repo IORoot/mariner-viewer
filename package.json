@@ -12,7 +12,7 @@
     "check": "npm run build && node scripts/check.mjs"
   },
   "dependencies": {
-    "mariner-js": "0.5.1"
+    "mariner-js": "0.5.2"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
