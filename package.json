@@ -9,7 +9,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
-    "check": "npm run build && node scripts/check.mjs"
+    "check": "node scripts/mariner-version.mjs check && npm run build && node scripts/check.mjs"
   },
   "dependencies": {
     "mariner-js": "0.5.2"
