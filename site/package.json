@@ -1,0 +1,14 @@
+{
+  "name": "mariner-viewer-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "viewer": "V=${MARINER_VIEWER:-..} && cp $V/dist/mariner-viewer.js $V/example/*.mariner public/ && cp $V/CHANGELOG.md changelog.md",
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

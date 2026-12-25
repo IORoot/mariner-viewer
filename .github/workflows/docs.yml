@@ -1,0 +1,55 @@
+name: Docs
+
+# The site draws the viewer that this repository builds, so it is rebuilt whenever the viewer changes.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/docs.yml", "src/**", "scripts/**", "example/**", "CHANGELOG.md", "package.json", "package-lock.json"]
+  pull_request:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/docs.yml", "src/**", "scripts/**", "example/**", "CHANGELOG.md", "package.json", "package-lock.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pages show when each was last changed.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: site/.nvmrc
+      # The viewer that the site shows is built from this repository.
+      - run: npm ci && npm run build
+      - working-directory: site
+        run: npm ci
+      - working-directory: site
+        run: npm run viewer
+      - working-directory: site
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/.vitepress/dist
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
