@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-Built with Mariner.js 0.6.0.
+Built with Mariner.js 0.7.0.
 
 ### Changes
 
-- Updates Mariner.js to 0.6.0.
+- Updates Mariner.js to 0.7.0.
 - Draws labels in installed fonts, as Mariner.js now does, which makes the script smaller.
 - Embed the font from whichever mariner-js chunk holds it, and update to 0.5.0.
 
