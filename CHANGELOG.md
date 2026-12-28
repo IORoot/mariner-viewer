@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-28)
+
+The viewer is now a file you can download.
 
 Built with Mariner.js 0.7.1.
+
+### New features
+
+- Offers the built script to download with each release.
 
 ### Changes
 

@@ -2,22 +2,13 @@
 
 Show a [Mariner](https://ioroot.github.io/mariner-docs/) diagram file on a web page.
 
-## Build the script
+## Get the script
 
-There is no npm package or hosted copy, so build the script once. It needs Node 22.18 or later.
-
-```sh
-git clone https://github.com/IORoot/mariner-viewer.git
-cd mariner-viewer
-npm install
-npm run build
-```
-
-This writes `dist/mariner-viewer.js`, the only file a site needs. It is about 3.5 MB, or 1.1 MB with gzip, so serve it compressed.
+[Download `mariner-viewer.js`](https://github.com/IORoot/mariner-viewer/releases/latest/download/mariner-viewer.js). It is the only file a site needs. It is about 3.5 MB, or 1.1 MB with gzip, so serve it compressed.
 
 ## Write a diagram
 
-Copy `dist/mariner-viewer.js` to your site. Beside it, save this as `network.mariner`:
+Copy `mariner-viewer.js` to your site. Beside it, save this as `network.mariner`:
 
 <<< @/public/network.mariner{mariner}
 

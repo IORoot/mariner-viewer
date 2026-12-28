@@ -56,4 +56,4 @@ Run these in a checkout of the [repository](https://github.com/IORoot/mariner-vi
 
 ## Licences
 
-The script includes the [Departure Mono](https://github.com/IORoot/mariner-viewer/blob/main/src/font/LICENSE-DepartureMono.txt) font, under the SIL Open Font License 1.1.
+The viewer is [MIT](https://github.com/IORoot/mariner-viewer/blob/main/LICENSE). The built script also contains, under their own licences, [mariner-js](https://github.com/IORoot/mariner.js), [three](https://github.com/mrdoob/three.js), [Effect](https://github.com/Effect-TS/effect) and [markdown-it](https://github.com/markdown-it/markdown-it) (MIT), [DOMPurify](https://github.com/cure53/DOMPurify) (Apache 2.0) and [elkjs](https://github.com/kieler/elkjs) (EPL 2.0, source at that link).

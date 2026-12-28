@@ -1,19 +1,14 @@
 # Mariner Viewer
 
-![Viewer 0.2.0](https://img.shields.io/badge/Viewer-0.2.0-555) ![Mariner.js 0.7.1](https://img.shields.io/badge/Mariner.js-0.7.1-e03a2f) <!-- versions -->
+![Viewer 0.3.0](https://img.shields.io/badge/Viewer-0.3.0-555) ![Mariner.js 0.7.1](https://img.shields.io/badge/Mariner.js-0.7.1-e03a2f) <!-- versions -->
 
 A single script that shows a [Mariner](https://github.com/IORoot/mariner.js) diagram file on a web page, read-only. Visitors can pan, orbit, roll, zoom, select and collapse; the only way to change the diagram is to change the file.
 
-## Build
+## Get it
 
-Needs Node 22.18 or later.
+[Download `mariner-viewer.js`](https://github.com/IORoot/mariner-viewer/releases/latest/download/mariner-viewer.js) and put it on your site. It is the only file a site needs.
 
-```sh
-npm install
-npm run build
-```
-
-This writes `dist/mariner-viewer.js`, the only file a site needs, and prints its size.
+To build it yourself, with Node 22.18 or later, run `npm install`, then `npm run build`. This writes `dist/mariner-viewer.js` and prints its size.
 
 ## Use
 
@@ -75,4 +70,4 @@ The check looks for Chrome in the Playwright cache and the usual places; set `CH
 
 ## Licences
 
-The script embeds the [Departure Mono](src/font/LICENSE-DepartureMono.txt) font (SIL OFL 1.1).
+The viewer is [MIT](LICENSE). The built script also contains, under their own licences, [mariner-js](https://github.com/IORoot/mariner.js), [three](https://github.com/mrdoob/three.js), [Effect](https://github.com/Effect-TS/effect) and [markdown-it](https://github.com/markdown-it/markdown-it) (MIT), [DOMPurify](https://github.com/cure53/DOMPurify) (Apache 2.0) and [elkjs](https://github.com/kieler/elkjs) (EPL 2.0, source at that link).
