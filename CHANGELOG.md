@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-28)
+
+Draws with Mariner.js 0.8.0, so Platforms can be any depth and have rounded corners.
 
 Built with Mariner.js 0.8.0.
 
