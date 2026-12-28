@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Built with Mariner.js 0.8.0.
+
+### Changes
+
+- Updates Mariner.js to 0.8.0.
+
 ## 0.3.0 (2026-12-28)
 
 The viewer is now a file you can download.
